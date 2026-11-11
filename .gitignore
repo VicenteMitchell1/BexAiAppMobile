@@ -1,0 +1,33 @@
+# Android / Gradle
+.gradle/
+**/build/
+.kotlin/
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local machine configuration
+local.properties
+
+# Logs and crash dumps
+*.log
+hs_err_pid*
+replay_pid*
+
+# Build artifacts (publish these as GitHub Releases instead)
+*.apk
+*.aab
+
+# Secrets and signing credentials
+.env
+.env.*
+!.env.example
+secrets.properties
+*.jks
+*.keystore
+
+# OS files
+.DS_Store
+Thumbs.db
