@@ -62,7 +62,7 @@ fun MapaTiendasScreen(
     // Configurar política de OSMDroid (patrón demostrado en GeolocalizacionOpenStreet)
     val sharedPrefs = context.getSharedPreferences("bexai_osm_pref", 0)
     Configuration.getInstance().load(context, sharedPrefs)
-    Configuration.getInstance().userAgentValue = "BexAI_DSY1105_Inventario_v2026"
+    Configuration.getInstance().userAgentValue = "BexAI_Inventario_v2026"
 
     val mapView = remember { MapView(context) }
 

@@ -58,7 +58,7 @@ class GerencialViewModel(application: Application) : AndroidViewModel(applicatio
 
     /**
      * Exporta un reporte CSV simulado con el inventario consolidado.
-     * Cumple con DSY1105 §3.4: simulación local con datos 100% ficticios.
+     * Simulación local con datos 100% ficticios.
      */
     fun exportarReporteCSV() {
         viewModelScope.launch {

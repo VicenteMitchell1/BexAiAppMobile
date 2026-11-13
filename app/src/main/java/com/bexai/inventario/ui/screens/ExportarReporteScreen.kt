@@ -88,7 +88,7 @@ fun ExportarReporteScreen(
             )
 
             Text(
-                text = "Exportación simulada localmente sobre datos sintéticos pedagógicos (DSY1105 §3.4).",
+                text = "Exportación simulada localmente sobre datos sintéticos pedagógicos.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
