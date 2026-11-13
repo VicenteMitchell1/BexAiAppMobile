@@ -66,7 +66,7 @@ fun HistorialAuditoriaScreen(
                 .padding(horizontal = 16.dp)
         ) {
             Text(
-                text = "Registro histórico de transacciones (Leyes N.º 21.719 y 19.628 de Chile):",
+                text = "Registro histórico de transacciones:",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 8.dp)

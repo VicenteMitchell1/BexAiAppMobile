@@ -90,7 +90,7 @@ fun LoginScreen(
 
         // Selección de Rol / Perfil de usuario
         Text(
-            text = "1. Seleccione su perfil de usuario:",
+            text = "Seleccione su perfil de usuario:",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.align(Alignment.Start)
@@ -134,9 +134,9 @@ fun LoginScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // 2. Identificador de Operador (según perfil)
+        // Identificador de Operador (según perfil)
         Text(
-            text = "2. Identificación del Operador:",
+            text = "Identificación del Operador:",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.align(Alignment.Start)
@@ -164,14 +164,14 @@ fun LoginScreen(
                 if (state.errorOperadorId != null) {
                     Text(state.errorOperadorId!!, color = MaterialTheme.colorScheme.error)
                 } else if (state.rolSeleccionado.isNotBlank()) {
-                    Text("Debe comenzar con ${rolSeleccionadoEnum.prefijoId} (Formato anonimizado Ley 21.719)")
+                    Text("Debe comenzar con ${rolSeleccionadoEnum.prefijoId}")
                 }
             },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
 
-        // 3. Campo de PIN de seguridad condicional si el rol lo requiere
+        // Campo de PIN de seguridad condicional si el rol lo requiere
         if (state.rolSeleccionado.isNotBlank() && rolSeleccionadoEnum.requierePin) {
             Spacer(modifier = Modifier.height(10.dp))
             OutlinedTextField(
