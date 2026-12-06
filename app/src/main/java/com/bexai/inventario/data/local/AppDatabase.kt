@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import com.bexai.inventario.data.local.dao.AlertaDao
 import com.bexai.inventario.data.local.dao.MovimientoDao
 import com.bexai.inventario.data.local.dao.ProductoDao
 import com.bexai.inventario.data.local.dao.TiendaDao
@@ -27,6 +28,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun tiendaDao(): TiendaDao
     abstract fun productoDao(): ProductoDao
     abstract fun movimientoDao(): MovimientoDao
+    abstract fun alertaDao(): AlertaDao
 
     companion object {
         @Volatile

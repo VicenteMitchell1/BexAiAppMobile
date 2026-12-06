@@ -1,18 +1,70 @@
 package com.bexai.inventario.data.remote
 
+import com.bexai.inventario.data.remote.dto.ApiErrorDto
+import com.google.gson.Gson
+import okhttp3.OkHttpClient
+import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
+import java.util.concurrent.TimeUnit
 
 object RetrofitClient {
 
-    // 10.0.2.2 es el alias localhost del emulador Android hacia el backend Spring Boot local
-    private const val BASE_URL = "http://10.0.2.2:8080/api/"
+    private val gson = Gson()
 
-    val api: BexAiApiService by lazy {
-        Retrofit.Builder()
-            .baseUrl(BASE_URL)
-            .addConverterFactory(GsonConverterFactory.create())
+    private val httpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .writeTimeout(10, TimeUnit.SECONDS)
             .build()
-            .create(BexAiApiService::class.java)
+    }
+
+    @Volatile
+    private var cachedUrl: String? = null
+
+    @Volatile
+    private var cachedApi: BexAiApiService? = null
+
+    val api: BexAiApiService
+        get() = getApiForUrl(ServerConfig.state.value.baseUrl)
+
+    fun getApiForUrl(rawUrl: String): BexAiApiService {
+        val urlNormalizada = ServerConfig.normalizarUrl(rawUrl)
+        val existing = cachedApi
+        if (existing != null && cachedUrl == urlNormalizada) {
+            return existing
+        }
+
+        return synchronized(this) {
+            val recheck = cachedApi
+            if (recheck != null && cachedUrl == urlNormalizada) {
+                recheck
+            } else {
+                val created = Retrofit.Builder()
+                    .baseUrl(urlNormalizada)
+                    .client(httpClient)
+                    .addConverterFactory(GsonConverterFactory.create())
+                    .build()
+                    .create(BexAiApiService::class.java)
+                cachedUrl = urlNormalizada
+                cachedApi = created
+                created
+            }
+        }
+    }
+
+    fun extraerMensajeError(response: Response<*>): String {
+        return try {
+            val raw = response.errorBody()?.string()
+            if (!raw.isNullOrBlank()) {
+                val parsed = gson.fromJson(raw, ApiErrorDto::class.java)
+                parsed?.message?.takeIf { it.isNotBlank() } ?: "Error HTTP ${response.code()}"
+            } else {
+                "Error HTTP ${response.code()}"
+            }
+        } catch (_: Exception) {
+            "Error HTTP ${response.code()}"
+        }
     }
 }
