@@ -1,0 +1,18 @@
+server:
+  port: ${PORT:${SERVER_PORT:8083}}
+
+spring:
+  application:
+    name: alertas-service
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/bexai_db?currentSchema=alertas}
+    username: ${SPRING_DATASOURCE_USERNAME:bexai}
+    password: ${SPRING_DATASOURCE_PASSWORD:bexai_secret}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        default_schema: ${DB_SCHEMA:alertas}
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+    show-sql: false

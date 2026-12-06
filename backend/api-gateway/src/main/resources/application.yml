@@ -1,0 +1,12 @@
+server:
+  port: ${PORT:${SERVER_PORT:8080}}
+
+spring:
+  application:
+    name: api-gateway
+
+bexai:
+  services:
+    catalogo-url: ${CATALOGO_SERVICE_URL:http://localhost:8081}
+    movimientos-url: ${MOVIMIENTOS_SERVICE_URL:http://localhost:8082}
+    alertas-url: ${ALERTAS_SERVICE_URL:http://localhost:8083}

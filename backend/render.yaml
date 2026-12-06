@@ -1,0 +1,60 @@
+services:
+  - type: web
+    name: bexai-catalogo-service
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./catalogo-service/Dockerfile
+    healthCheckPath: /api/catalogo/health
+    envVars:
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+
+  - type: web
+    name: bexai-alertas-service
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./alertas-service/Dockerfile
+    healthCheckPath: /api/alertas/health
+    envVars:
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+
+  - type: web
+    name: bexai-movimientos-service
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./movimientos-service/Dockerfile
+    healthCheckPath: /api/movimientos/health
+    envVars:
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: CATALOGO_SERVICE_URL
+        value: https://bexai-catalogo-service.onrender.com
+      - key: ALERTAS_SERVICE_URL
+        value: https://bexai-alertas-service.onrender.com
+
+  - type: web
+    name: bexai-api-gateway
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./api-gateway/Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: CATALOGO_SERVICE_URL
+        value: https://bexai-catalogo-service.onrender.com
+      - key: MOVIMIENTOS_SERVICE_URL
+        value: https://bexai-movimientos-service.onrender.com
+      - key: ALERTAS_SERVICE_URL
+        value: https://bexai-alertas-service.onrender.com

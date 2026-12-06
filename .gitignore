@@ -31,3 +31,9 @@ secrets.properties
 # OS files
 .DS_Store
 Thumbs.db
+
+# Backend Maven / local DB / logs
+**/target/
+backend/data/
+backend/logs/
+backend/.local-pids.json

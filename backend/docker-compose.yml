@@ -1,0 +1,120 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: bexai-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-bexai_db}
+      POSTGRES_USER: ${POSTGRES_USER:-bexai}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bexai_secret}
+    ports:
+      - "5432:5432"
+    volumes:
+      - bexai_pg_data:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bexai} -d ${POSTGRES_DB:-bexai_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  catalogo-service:
+    build:
+      context: .
+      dockerfile: catalogo-service/Dockerfile
+    container_name: bexai-catalogo-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 8081
+      SPRING_DATASOURCE_URL: ${CATALOGO_DB_URL:-jdbc:postgresql://postgres:5432/bexai_db?currentSchema=catalogo}
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:-bexai}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-bexai_secret}
+    ports:
+      - "8081:8081"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/api/catalogo/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  alertas-service:
+    build:
+      context: .
+      dockerfile: alertas-service/Dockerfile
+    container_name: bexai-alertas-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 8083
+      SPRING_DATASOURCE_URL: ${ALERTAS_DB_URL:-jdbc:postgresql://postgres:5432/bexai_db?currentSchema=alertas}
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:-bexai}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-bexai_secret}
+    ports:
+      - "8083:8083"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8083/api/alertas/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  movimientos-service:
+    build:
+      context: .
+      dockerfile: movimientos-service/Dockerfile
+    container_name: bexai-movimientos-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      catalogo-service:
+        condition: service_started
+      alertas-service:
+        condition: service_started
+    environment:
+      SERVER_PORT: 8082
+      SPRING_DATASOURCE_URL: ${MOVIMIENTOS_DB_URL:-jdbc:postgresql://postgres:5432/bexai_db?currentSchema=movimientos}
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:-bexai}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-bexai_secret}
+      CATALOGO_SERVICE_URL: http://catalogo-service:8081
+      ALERTAS_SERVICE_URL: http://alertas-service:8083
+    ports:
+      - "8082:8082"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8082/api/movimientos/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    container_name: bexai-api-gateway
+    restart: unless-stopped
+    depends_on:
+      catalogo-service:
+        condition: service_started
+      movimientos-service:
+        condition: service_started
+      alertas-service:
+        condition: service_started
+    environment:
+      SERVER_PORT: 8080
+      CATALOGO_SERVICE_URL: http://catalogo-service:8081
+      MOVIMIENTOS_SERVICE_URL: http://movimientos-service:8082
+      ALERTAS_SERVICE_URL: http://alertas-service:8083
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  bexai_pg_data:
