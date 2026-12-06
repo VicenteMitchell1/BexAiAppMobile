@@ -8,19 +8,22 @@ import com.bexai.inventario.data.local.dao.AlertaDao
 import com.bexai.inventario.data.local.dao.MovimientoDao
 import com.bexai.inventario.data.local.dao.ProductoDao
 import com.bexai.inventario.data.local.dao.TiendaDao
+import com.bexai.inventario.data.local.dao.UsuarioDao
 import com.bexai.inventario.data.local.entity.AlertaEntity
 import com.bexai.inventario.data.local.entity.MovimientoEntity
 import com.bexai.inventario.data.local.entity.ProductoEntity
 import com.bexai.inventario.data.local.entity.TiendaEntity
+import com.bexai.inventario.data.local.entity.UsuarioEntity
 
 @Database(
     entities = [
         TiendaEntity::class,
         ProductoEntity::class,
         MovimientoEntity::class,
-        AlertaEntity::class
+        AlertaEntity::class,
+        UsuarioEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -29,6 +32,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun productoDao(): ProductoDao
     abstract fun movimientoDao(): MovimientoDao
     abstract fun alertaDao(): AlertaDao
+    abstract fun usuarioDao(): UsuarioDao
 
     companion object {
         @Volatile
@@ -40,7 +44,9 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "bexai_inventario_db"
-                ).build()
+                )
+                    .fallbackToDestructiveMigration()
+                    .build()
                 INSTANCIA = instancia
                 instancia
             }

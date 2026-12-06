@@ -6,6 +6,7 @@ import com.bexai.inventario.data.remote.BackendRealtimeHub
 import com.bexai.inventario.data.remote.ModoConexion
 import com.bexai.inventario.data.remote.OperacionResultado
 import com.bexai.inventario.data.remote.ServerConfig
+import com.bexai.inventario.data.remote.ServerConfigState
 import com.bexai.inventario.data.remote.dto.GatewayHealthDto
 import com.bexai.inventario.domain.validation.ServerConfigValidator
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,20 +26,35 @@ data class ServerConfigDialogState(
     val guardadoExitoso: Boolean = false
 )
 
-class ServerConfigViewModel : ViewModel() {
+class ServerConfigViewModel(
+    val configActiva: StateFlow<ServerConfigState> = ServerConfig.state,
+    private val saludActualProvider: () -> GatewayHealthDto? = { BackendRealtimeHub.saludGateway.value },
+    private val healthTester: suspend (String) -> OperacionResultado<GatewayHealthDto> = { BackendRealtimeHub.probarSalud(it) },
+    private val syncNow: suspend () -> Boolean = { BackendRealtimeHub.sincronizarAhora() },
+    private val clearRemote: () -> Unit = { BackendRealtimeHub.limpiarDatosRemotos() },
+    private val updateConfig: (ModoConexion, String, Boolean) -> Unit = { m, u, s ->
+        ServerConfig.actualizarConfiguracion(m, u, s)
+    }
+) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(ServerConfigDialogState())
+    constructor() : this(configActiva = ServerConfig.state)
+
+    private val _uiState = MutableStateFlow(
+        ServerConfigDialogState(
+            modo = configActiva.value.modo,
+            urlTexto = configActiva.value.baseUrl,
+            syncTiempoReal = configActiva.value.syncTiempoReal
+        )
+    )
     val uiState: StateFlow<ServerConfigDialogState> = _uiState.asStateFlow()
 
-    val configActiva = ServerConfig.state
-
     fun sincronizarDesdeConfigActual() {
-        val actual = ServerConfig.state.value
+        val actual = configActiva.value
         _uiState.value = ServerConfigDialogState(
             modo = actual.modo,
             urlTexto = actual.baseUrl,
             syncTiempoReal = actual.syncTiempoReal,
-            saludDetectada = BackendRealtimeHub.saludGateway.value
+            saludDetectada = saludActualProvider()
         )
     }
 
@@ -90,7 +106,7 @@ class ServerConfigViewModel : ViewModel() {
 
         viewModelScope.launch {
             _uiState.update { it.copy(probando = true, resultadoPrueba = null, saludDetectada = null) }
-            when (val res = BackendRealtimeHub.probarSalud(estado.urlTexto)) {
+            when (val res = healthTester(estado.urlTexto)) {
                 is OperacionResultado.Exito -> {
                     _uiState.update {
                         it.copy(
@@ -120,19 +136,16 @@ class ServerConfigViewModel : ViewModel() {
             return
         }
 
-        ServerConfig.actualizarConfiguracion(
-            modo = estado.modo,
-            url = estado.urlTexto,
-            syncTiempoReal = estado.syncTiempoReal
-        )
+        updateConfig(estado.modo, estado.urlTexto, estado.syncTiempoReal)
 
         if (estado.modo == ModoConexion.SOLO_LOCAL_OFFLINE) {
-            BackendRealtimeHub.limpiarDatosRemotos()
+            clearRemote()
+            _uiState.update { it.copy(guardadoExitoso = true) }
             onDone()
         } else {
             viewModelScope.launch {
                 _uiState.update { it.copy(probando = true) }
-                BackendRealtimeHub.sincronizarAhora()
+                syncNow()
                 _uiState.update { it.copy(probando = false, guardadoExitoso = true) }
                 onDone()
             }

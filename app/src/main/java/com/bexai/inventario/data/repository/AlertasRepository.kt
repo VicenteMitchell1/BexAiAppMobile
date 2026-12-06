@@ -3,98 +3,92 @@ package com.bexai.inventario.data.repository
 import com.bexai.inventario.data.local.dao.AlertaDao
 import com.bexai.inventario.data.local.entity.AlertaEntity
 import com.bexai.inventario.data.remote.BackendRealtimeHub
+import com.bexai.inventario.data.remote.BexAiApiService
 import com.bexai.inventario.data.remote.OperacionResultado
 import com.bexai.inventario.data.remote.RetrofitClient
 import com.bexai.inventario.data.remote.ServerConfig
+import com.bexai.inventario.data.remote.ServerConfigState
 import com.bexai.inventario.data.remote.dto.AlertaRemoteDto
 import com.bexai.inventario.data.remote.dto.AlertaResolverDto
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import java.time.Instant
 
 class AlertasRepository(
-    private val alertaDao: AlertaDao
-) {
-    private fun api() = RetrofitClient.api
-    private fun usaRemoto(): Boolean = ServerConfig.state.value.usaBackendRemoto
+    private val alertaDao: AlertaDao,
+    private val apiProvider: () -> BexAiApiService = { RetrofitClient.api },
+    private val syncCoordinator: suspend () -> Boolean = { BackendRealtimeHub.sincronizarAhora() },
+    private val serverStateFlow: StateFlow<ServerConfigState> = ServerConfig.state,
+    private val alertasRemotasFlow: StateFlow<List<AlertaEntity>> = BackendRealtimeHub.alertasRemotas
+) : BaseRepository(
+    nombreModulo = "Alertas",
+    usaRemotoProvider = { serverStateFlow.value.usaBackendRemoto }
+), IAlertasRepository {
 
-    fun listarAlertas(): Flow<List<AlertaEntity>> = combine(
-        ServerConfig.state,
-        BackendRealtimeHub.alertasRemotas,
+    override fun listarAlertas(): Flow<List<AlertaEntity>> = combine(
+        serverStateFlow,
+        alertasRemotasFlow,
         alertaDao.listarTodas()
     ) { cfg, remotas, locales ->
         if (cfg.usaBackendRemoto) remotas else locales
     }
 
-    suspend fun crearAlerta(alerta: AlertaEntity): OperacionResultado<AlertaEntity> {
+    override suspend fun crearAlerta(alerta: AlertaEntity): OperacionResultado<AlertaEntity> {
         val conFecha = alerta.copy(
             fechaAlerta = alerta.fechaAlerta.ifBlank { Instant.now().toString() }
         )
-        if (!usaRemoto()) {
-            return try {
+        if (!estaModoRemoto()) {
+            return ejecutarLlamadaLocal {
                 alertaDao.insertarAlerta(conFecha.copy(id = 0))
-                OperacionResultado.Exito(conFecha, "Alerta registrada localmente")
-            } catch (e: Exception) {
-                OperacionResultado.Error("Error local: ${e.message}")
+                conFecha to "Alerta registrada localmente"
             }
         }
 
-        return try {
-            val resp = api().crearAlerta(AlertaRemoteDto.fromEntity(conFecha.copy(id = 0)))
-            if (resp.isSuccessful && resp.body() != null) {
-                val creada = resp.body()!!.toEntity()
-                BackendRealtimeHub.sincronizarAhora()
-                OperacionResultado.Exito(creada, "Alerta registrada en alertas-service")
-            } else {
-                OperacionResultado.Error(RetrofitClient.extraerMensajeError(resp))
+        return ejecutarLlamadaRemota(
+            servicioNombre = "alertas-service",
+            llamada = { apiProvider().crearAlerta(AlertaRemoteDto.fromEntity(conFecha.copy(id = 0))) },
+            onExito = { dto ->
+                syncCoordinator()
+                dto.toEntity() to "Alerta registrada en alertas-service"
             }
-        } catch (e: Exception) {
-            OperacionResultado.Error("Sin conexión con alertas-service: ${e.message}")
-        }
+        )
     }
 
-    suspend fun cambiarEstadoResuelta(alerta: AlertaEntity, resuelta: Boolean): OperacionResultado<AlertaEntity> {
-        if (!usaRemoto()) {
-            return try {
+    override suspend fun cambiarEstadoResuelta(
+        alerta: AlertaEntity,
+        resuelta: Boolean
+    ): OperacionResultado<AlertaEntity> {
+        if (!estaModoRemoto()) {
+            return ejecutarLlamadaLocal {
                 val actualizada = alerta.copy(resuelta = resuelta)
                 alertaDao.actualizarAlerta(actualizada)
-                OperacionResultado.Exito(actualizada, "Estado de alerta actualizado")
-            } catch (e: Exception) {
-                OperacionResultado.Error("Error local: ${e.message}")
+                actualizada to "Estado de alerta actualizado"
             }
         }
 
-        return try {
-            val resp = api().cambiarEstadoAlerta(alerta.id, AlertaResolverDto(resuelta))
-            if (resp.isSuccessful && resp.body() != null) {
-                val actualizada = resp.body()!!.toEntity()
-                BackendRealtimeHub.sincronizarAhora()
-                OperacionResultado.Exito(
-                    actualizada,
-                    if (resuelta) "Alerta marcada como resuelta" else "Alerta reabierta"
-                )
-            } else {
-                OperacionResultado.Error(RetrofitClient.extraerMensajeError(resp))
+        return ejecutarLlamadaRemota(
+            servicioNombre = "alertas-service",
+            llamada = { apiProvider().cambiarEstadoAlerta(alerta.id, AlertaResolverDto(resuelta)) },
+            onExito = { dto ->
+                syncCoordinator()
+                dto.toEntity() to if (resuelta) "Alerta marcada como resuelta" else "Alerta reabierta"
             }
-        } catch (e: Exception) {
-            OperacionResultado.Error("Sin conexión con alertas-service: ${e.message}")
-        }
+        )
     }
 
-    suspend fun eliminarAlerta(alerta: AlertaEntity): OperacionResultado<Unit> {
-        if (!usaRemoto()) {
-            return try {
+    override suspend fun eliminarAlerta(alerta: AlertaEntity): OperacionResultado<Unit> {
+        if (!estaModoRemoto()) {
+            return ejecutarLlamadaLocal {
                 alertaDao.eliminarAlerta(alerta)
-                OperacionResultado.Exito(Unit, "Alerta eliminada localmente")
-            } catch (e: Exception) {
-                OperacionResultado.Error("Error local: ${e.message}")
+                Unit to "Alerta eliminada localmente"
             }
         }
 
         return try {
-            val resp = api().eliminarAlerta(alerta.id)
+            val resp = apiProvider().eliminarAlerta(alerta.id)
             if (resp.isSuccessful) {
-                BackendRealtimeHub.sincronizarAhora()
+                syncCoordinator()
                 OperacionResultado.Exito(Unit, "Alerta eliminada de alertas-service")
             } else {
                 OperacionResultado.Error(RetrofitClient.extraerMensajeError(resp))

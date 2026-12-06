@@ -1,5 +1,6 @@
 package com.bexai.inventario.ui.screens
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,8 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Warning
@@ -70,7 +72,12 @@ fun PanelOperativoScreen(navController: NavController) {
                 },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Volver")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { navController.navigate(Destinos.PerfilUsuario.ruta) }) {
+                        Icon(Icons.Filled.AccountCircle, contentDescription = "Mi Perfil")
                     }
                 }
             )
@@ -80,7 +87,8 @@ fun PanelOperativoScreen(navController: NavController) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(16.dp),
+                .padding(16.dp)
+                .animateContentSize(),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             EstadoServidorBanner(
@@ -121,7 +129,7 @@ fun PanelOperativoScreen(navController: NavController) {
             OpcionMenuCard(
                 titulo = "Historial de Movimientos",
                 descripcion = "Trazabilidad de entradas, salidas, ajustes y conteos",
-                icono = Icons.Filled.CompareArrows,
+                icono = Icons.AutoMirrored.Filled.CompareArrows,
                 colorIcono = MaterialTheme.colorScheme.secondary,
                 onClick = { navController.navigate(Destinos.HistorialAuditoria.ruta) }
             )

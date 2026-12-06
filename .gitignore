@@ -18,6 +18,7 @@ replay_pid*
 
 # Build artifacts (publish these as GitHub Releases instead)
 *.apk
+!app/release/app-release.apk
 *.aab
 
 # Secrets and signing credentials
@@ -26,6 +27,7 @@ replay_pid*
 !.env.example
 secrets.properties
 *.jks
+!app/bexai-release.jks
 *.keystore
 
 # OS files

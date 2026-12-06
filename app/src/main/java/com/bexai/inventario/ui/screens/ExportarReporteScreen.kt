@@ -1,5 +1,7 @@
 package com.bexai.inventario.ui.screens
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.TableChart
@@ -67,7 +69,7 @@ fun ExportarReporteScreen(
                 title = { Text("Exportación de Reportes") },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Volver")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
                     }
                 }
             )
@@ -78,7 +80,8 @@ fun ExportarReporteScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(16.dp)
+                .animateContentSize(),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
@@ -88,7 +91,7 @@ fun ExportarReporteScreen(
             )
 
             Text(
-                text = "Exportación simulada localmente sobre datos sintéticos pedagógicos.",
+                text = "Exportación segura mediante MediaStore a la carpeta Downloads del dispositivo.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -119,15 +122,17 @@ fun ExportarReporteScreen(
                 }
             }
 
-            if (state.esCargando) {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
-            } else {
-                BotonAccion(
-                    texto = "Generar y Descargar Reporte CSV",
-                    onClick = { gerencialViewModel.exportarReporteCSV() },
-                    icono = Icons.Filled.FileDownload,
-                    colorFondo = StockEntrada
-                )
+            Crossfade(targetState = state.esCargando, label = "exportar_loading") { cargando ->
+                if (cargando) {
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+                } else {
+                    BotonAccion(
+                        texto = "Generar y Descargar Reporte CSV",
+                        onClick = { gerencialViewModel.exportarReporteCSV() },
+                        icono = Icons.Filled.FileDownload,
+                        colorFondo = StockEntrada
+                    )
+                }
             }
 
             // Diálogo de éxito al exportar

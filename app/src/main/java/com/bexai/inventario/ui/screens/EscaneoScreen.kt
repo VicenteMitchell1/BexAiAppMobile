@@ -1,5 +1,7 @@
 package com.bexai.inventario.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.QrCode
@@ -109,7 +111,7 @@ fun EscaneoScreen(
                 title = { Text("Escaneo de Códigos") },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Volver")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
                     }
                 }
             )
@@ -120,6 +122,7 @@ fun EscaneoScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(16.dp)
+                .animateContentSize()
         ) {
             // Botón para activar el lector de cámara
             Button(
@@ -172,34 +175,38 @@ fun EscaneoScreen(
                 ) {
                     CircularProgressIndicator()
                 }
-            } else if (state.productoEncontrado != null) {
-                val prod = state.productoEncontrado!!
-                Text(
-                    text = "✓ Producto Identificado en Inventario:",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = StockEntrada,
-                    modifier = Modifier.padding(vertical = 4.dp)
-                )
-                FichaProducto(
-                    producto = prod,
-                    onClick = {
-                        navController.navigate(
-                            Destinos.RegistroMovimiento.crearRuta(prod.id, prod.tiendaId)
+            }
+            AnimatedVisibility(visible = !state.esBuscando && state.productoEncontrado != null) {
+                state.productoEncontrado?.let { prod ->
+                    Column {
+                        Text(
+                            text = "✓ Producto Identificado en Inventario:",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = StockEntrada,
+                            modifier = Modifier.padding(vertical = 4.dp)
                         )
+                        FichaProducto(
+                            producto = prod,
+                            onClick = {
+                                navController.navigate(
+                                    Destinos.RegistroMovimiento.crearRuta(prod.id, prod.tiendaId)
+                                )
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        BotonAccion(
+                            texto = "Registrar Entrada / Salida / Conteo Físico",
+                            onClick = {
+                                navController.navigate(
+                                    Destinos.RegistroMovimiento.crearRuta(prod.id, prod.tiendaId)
+                                )
+                            },
+                            icono = Icons.Filled.CheckCircle
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
                     }
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                BotonAccion(
-                    texto = "Registrar Entrada / Salida / Conteo Físico",
-                    onClick = {
-                        navController.navigate(
-                            Destinos.RegistroMovimiento.crearRuta(prod.id, prod.tiendaId)
-                        )
-                    },
-                    icono = Icons.Filled.CheckCircle
-                )
-                Spacer(modifier = Modifier.height(8.dp))
+                }
             }
 
             // Simulador de códigos de barra para pruebas en emulador

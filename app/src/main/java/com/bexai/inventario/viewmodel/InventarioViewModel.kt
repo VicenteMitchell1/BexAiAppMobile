@@ -10,6 +10,7 @@ import com.bexai.inventario.data.remote.BackendRealtimeHub
 import com.bexai.inventario.data.remote.OperacionResultado
 import com.bexai.inventario.data.remote.ServerConfig
 import com.bexai.inventario.data.remote.ServerConfigState
+import com.bexai.inventario.data.repository.IInventarioRepository
 import com.bexai.inventario.data.repository.InventarioRepository
 import com.bexai.inventario.domain.validation.ProductoValidator
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,15 +56,23 @@ data class InventarioUiState(
     val productoPendienteEliminar: ProductoEntity? = null
 )
 
-class InventarioViewModel(application: Application) : AndroidViewModel(application) {
+class InventarioViewModel(
+    application: Application,
+    private val repository: IInventarioRepository,
+    val serverConfig: StateFlow<ServerConfigState> = ServerConfig.state,
+    private val syncCoordinator: suspend () -> Boolean = { BackendRealtimeHub.sincronizarAhora() },
+    autoSyncOnInit: Boolean = true
+) : AndroidViewModel(application) {
 
-    private val db = AppDatabase.getDatabase(application)
-    private val repository = InventarioRepository(db.productoDao(), db.tiendaDao())
+    constructor(application: Application) : this(
+        application = application,
+        repository = AppDatabase.getDatabase(application).let {
+            InventarioRepository(it.productoDao(), it.tiendaDao())
+        }
+    )
 
     private val _uiState = MutableStateFlow(InventarioUiState())
     val uiState: StateFlow<InventarioUiState> = _uiState.asStateFlow()
-
-    val serverConfig: StateFlow<ServerConfigState> = ServerConfig.state
 
     val tiendas: StateFlow<List<TiendaEntity>> = repository.listarTiendas()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -94,9 +103,9 @@ class InventarioViewModel(application: Application) : AndroidViewModel(applicati
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
-        if (ServerConfig.state.value.usaBackendRemoto) {
+        if (autoSyncOnInit && serverConfig.value.usaBackendRemoto) {
             viewModelScope.launch {
-                BackendRealtimeHub.sincronizarAhora()
+                syncCoordinator()
             }
         }
     }
@@ -122,18 +131,18 @@ class InventarioViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     private fun sincronizarTodo(mensajeOk: String) {
-        if (!ServerConfig.state.value.usaBackendRemoto) {
+        if (!serverConfig.value.usaBackendRemoto) {
             _uiState.update { it.copy(mensajeExito = "Modo local offline activo (Room)") }
             return
         }
         viewModelScope.launch {
             _uiState.update { it.copy(esCargando = true) }
-            val exito = BackendRealtimeHub.sincronizarAhora()
+            val exito = syncCoordinator()
             _uiState.update {
                 it.copy(
                     esCargando = false,
                     mensajeExito = if (exito) mensajeOk else null,
-                    mensajeError = if (!exito) "Sin conexión con el servidor (${ServerConfig.state.value.baseUrl})" else null
+                    mensajeError = if (!exito) "Sin conexión con el servidor (${serverConfig.value.baseUrl})" else null
                 )
             }
         }
@@ -300,7 +309,6 @@ class InventarioViewModel(application: Application) : AndroidViewModel(applicati
                 TiendaEntity(3, "Bodega Maipú", "BODEGA", "Camino a Melipilla 8900", -33.5105, -70.7575),
                 TiendaEntity(4, "Sucursal Viña del Mar", "SUCURSAL", "Av. Valparaíso 456", -33.0153, -71.5509)
             )
-            db.tiendaDao().insertarTiendas(tiendasPrueba)
 
             val productosPrueba = mutableListOf<ProductoEntity>()
             var idCounter = 1
@@ -318,7 +326,7 @@ class InventarioViewModel(application: Application) : AndroidViewModel(applicati
                     ProductoEntity(idCounter++, "7805555666777", "ELEC-003", "Audífonos Inalámbricos ANC", "Electrónica", "Audífonos con cancelación de ruido activa", 44990.0, 8, 10, tienda.id)
                 ))
             }
-            db.productoDao().insertarProductos(productosPrueba)
+            repository.cargarDatosDePrueba(tiendasPrueba, productosPrueba)
 
             _uiState.update { it.copy(mensajeExito = "Datos locales de prueba cargados en Room (sin interferir con el servidor)") }
         }

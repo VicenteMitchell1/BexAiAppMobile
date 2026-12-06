@@ -3,6 +3,9 @@ package com.bexai.inventario.navigation
 sealed class Destinos(val ruta: String) {
     object Splash : Destinos("splash")
     object Login : Destinos("login")
+    object RegistroUsuario : Destinos("registro_usuario")
+    object RecuperarPin : Destinos("recuperar_pin")
+    object PerfilUsuario : Destinos("perfil_usuario")
     object SelectorTienda : Destinos("selector_tienda")
     object PanelOperativo : Destinos("panel_operativo")
     object PanelVentas : Destinos("panel_ventas")

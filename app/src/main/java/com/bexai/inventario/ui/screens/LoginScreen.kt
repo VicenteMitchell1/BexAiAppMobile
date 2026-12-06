@@ -1,8 +1,15 @@
 package com.bexai.inventario.ui.screens
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,8 +25,12 @@ import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -27,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.bexai.inventario.data.model.RolUsuario
+import com.bexai.inventario.navigation.Destinos
 import com.bexai.inventario.ui.components.BotonAccion
 import com.bexai.inventario.ui.components.EstadoServidorBanner
 import com.bexai.inventario.ui.components.ServerConfigDialog
@@ -70,7 +83,8 @@ fun LoginScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(24.dp),
+            .padding(24.dp)
+            .animateContentSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -107,12 +121,14 @@ fun LoginScreen(
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.align(Alignment.Start)
         )
-        if (state.errorRol != null) {
+        AnimatedVisibility(visible = state.errorRol != null) {
             Text(
-                text = state.errorRol!!,
+                text = state.errorRol ?: "",
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.align(Alignment.Start)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp)
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
@@ -182,42 +198,84 @@ fun LoginScreen(
             singleLine = true
         )
 
-        if (state.rolSeleccionado.isNotBlank() && rolSeleccionadoEnum.requierePin) {
-            Spacer(modifier = Modifier.height(10.dp))
-            OutlinedTextField(
-                value = state.pin,
-                onValueChange = { authViewModel.onPinChange(it) },
-                label = { Text("PIN de Seguridad (4 dígitos)") },
-                placeholder = { Text("Demo: 1234") },
-                leadingIcon = { Icon(Icons.Filled.Security, contentDescription = null) },
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                isError = state.errorPin != null,
-                supportingText = {
-                    if (state.errorPin != null) {
-                        Text(state.errorPin!!, color = MaterialTheme.colorScheme.error)
-                    } else {
-                        Text("Perfil con privilegios elevados. Ingrese PIN de 4 dígitos (Ej: 1234)")
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
+        AnimatedVisibility(
+            visible = state.rolSeleccionado.isNotBlank() && rolSeleccionadoEnum.requierePin,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            Column {
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = state.pin,
+                    onValueChange = { authViewModel.onPinChange(it) },
+                    label = { Text("PIN de Seguridad (4 dígitos)") },
+                    placeholder = { Text("Demo: 1234") },
+                    leadingIcon = { Icon(Icons.Filled.Security, contentDescription = null) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    isError = state.errorPin != null,
+                    supportingText = {
+                        if (state.errorPin != null) {
+                            Text(state.errorPin!!, color = MaterialTheme.colorScheme.error)
+                        } else {
+                            Text("Perfil con privilegios elevados. Ingrese PIN de 4 dígitos (Ej: 1234)")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+            }
+        }
+
+        AnimatedVisibility(visible = state.errorGeneral != null) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+            ) {
+                Text(
+                    text = state.errorGeneral ?: "",
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        BotonAccion(
-            texto = "Ingresar al Sistema",
-            onClick = {
-                if (authViewModel.validarLogin()) {
-                    navController.navigate(authViewModel.destinoPostLogin())
-                }
-            },
-            icono = Icons.Filled.Lock
-        )
+        if (state.esCargando) {
+            CircularProgressIndicator()
+        } else {
+            BotonAccion(
+                texto = "Ingresar al Sistema",
+                onClick = {
+                    authViewModel.iniciarSesion { destino ->
+                        navController.navigate(destino)
+                    }
+                },
+                icono = Icons.Filled.Lock
+            )
+        }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            TextButton(onClick = { navController.navigate(Destinos.RegistroUsuario.ruta) }) {
+                Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.size(4.dp))
+                Text("Registrar cuenta")
+            }
+            TextButton(onClick = { navController.navigate(Destinos.RecuperarPin.ruta) }) {
+                Text("¿Olvidaste tu PIN?")
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
 
         OutlinedButton(
             onClick = {

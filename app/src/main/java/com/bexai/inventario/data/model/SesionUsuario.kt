@@ -51,6 +51,7 @@ enum class RolUsuario(
         }
     }
 }
+
 /**
  * Gestor singleton de la sesión de usuario activa en la aplicación.
  * Mantiene la identidad del operador y su perfil para auditoría y validación de permisos.
@@ -62,6 +63,12 @@ object SesionUsuario {
     var rolActual: RolUsuario = RolUsuario.OPERADOR
         private set
 
+    var nombreCompleto: String = "Operador BexAI"
+        private set
+
+    var correo: String = "operador@bexai.cl"
+        private set
+
     var tiendaId: Int = 1
         private set
 
@@ -71,9 +78,30 @@ object SesionUsuario {
     val estaAutenticado: Boolean
         get() = operadorId.isNotBlank()
 
-    fun iniciarSesion(operadorId: String, rol: RolUsuario) {
-        this.operadorId = operadorId.trim().uppercase()
+    fun iniciarSesion(
+        operadorId: String,
+        rol: RolUsuario,
+        nombreCompleto: String = "",
+        correo: String = "",
+        tiendaId: Int? = null
+    ) {
+        val idNorm = operadorId.trim().uppercase()
+        this.operadorId = idNorm
         this.rolActual = rol
+        this.nombreCompleto = nombreCompleto.ifBlank { "${rol.titulo} ($idNorm)" }
+        this.correo = correo.ifBlank { "${idNorm.lowercase()}@bexai.cl" }
+        if (tiendaId != null && tiendaId > 0) {
+            this.tiendaId = tiendaId
+        }
+    }
+
+    fun actualizarPerfil(nombreCompleto: String, correo: String, tiendaId: Int, tiendaNombre: String) {
+        this.nombreCompleto = nombreCompleto.trim()
+        this.correo = correo.trim()
+        if (tiendaId > 0) {
+            this.tiendaId = tiendaId
+            this.tiendaNombre = tiendaNombre
+        }
     }
 
     fun setTienda(id: Int, nombre: String) {
@@ -81,9 +109,30 @@ object SesionUsuario {
         this.tiendaNombre = nombre
     }
 
+    fun toPersonaSistema(): PersonaSistema {
+        return if (rolActual.puedeRealizarAjustes) {
+            SupervisorSistema(
+                identificador = operadorId,
+                nombreCompleto = nombreCompleto,
+                correo = correo,
+                rol = rolActual
+            )
+        } else {
+            OperadorSistema(
+                identificador = operadorId,
+                nombreCompleto = nombreCompleto,
+                correo = correo,
+                rol = rolActual,
+                tiendaAsignadaId = tiendaId.coerceAtLeast(1)
+            )
+        }
+    }
+
     fun cerrarSesion() {
         operadorId = ""
         rolActual = RolUsuario.OPERADOR
+        nombreCompleto = ""
+        correo = ""
         tiendaId = 0
         tiendaNombre = ""
     }

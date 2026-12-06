@@ -10,7 +10,10 @@ import com.bexai.inventario.data.local.entity.TiendaEntity
 import com.bexai.inventario.data.remote.BackendRealtimeHub
 import com.bexai.inventario.data.remote.OperacionResultado
 import com.bexai.inventario.data.remote.ServerConfig
+import com.bexai.inventario.data.remote.ServerConfigState
 import com.bexai.inventario.data.repository.AlertasRepository
+import com.bexai.inventario.data.repository.IAlertasRepository
+import com.bexai.inventario.data.repository.IInventarioRepository
 import com.bexai.inventario.data.repository.InventarioRepository
 import com.bexai.inventario.domain.validation.AlertaValidator
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,11 +47,21 @@ data class AlertasUiState(
     val formAlerta: AlertaFormState = AlertaFormState()
 )
 
-class AlertasViewModel(application: Application) : AndroidViewModel(application) {
+class AlertasViewModel(
+    application: Application,
+    private val alertasRepo: IAlertasRepository,
+    invRepo: IInventarioRepository,
+    private val serverConfig: StateFlow<ServerConfigState> = ServerConfig.state,
+    private val syncCoordinator: suspend () -> Boolean = { BackendRealtimeHub.sincronizarAhora() }
+) : AndroidViewModel(application) {
 
-    private val db = AppDatabase.getDatabase(application)
-    private val alertasRepo = AlertasRepository(db.alertaDao())
-    private val invRepo = InventarioRepository(db.productoDao(), db.tiendaDao())
+    constructor(application: Application) : this(
+        application = application,
+        alertasRepo = AlertasRepository(AppDatabase.getDatabase(application).alertaDao()),
+        invRepo = AppDatabase.getDatabase(application).let {
+            InventarioRepository(it.productoDao(), it.tiendaDao())
+        }
+    )
 
     private val _uiState = MutableStateFlow(AlertasUiState())
     val uiState: StateFlow<AlertasUiState> = _uiState.asStateFlow()
@@ -73,10 +86,10 @@ class AlertasViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun refrescarAlertas() {
-        if (!ServerConfig.state.value.usaBackendRemoto) return
+        if (!serverConfig.value.usaBackendRemoto) return
         viewModelScope.launch {
             _uiState.update { it.copy(esCargando = true) }
-            val ok = BackendRealtimeHub.sincronizarAhora()
+            val ok = syncCoordinator()
             _uiState.update {
                 it.copy(
                     esCargando = false,

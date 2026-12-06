@@ -1,5 +1,7 @@
 package com.bexai.inventario.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,8 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
@@ -139,7 +141,7 @@ fun InventarioScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Volver")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
                     }
                 },
                 actions = {
@@ -172,6 +174,7 @@ fun InventarioScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .animateContentSize()
         ) {
             EstadoServidorBanner(
                 config = serverConfig,
@@ -185,7 +188,7 @@ fun InventarioScreen(
                 label = { Text("Buscar por nombre, código o categoría...") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
-                    if (uiState.busqueda.isNotBlank()) {
+                    AnimatedVisibility(visible = uiState.busqueda.isNotBlank()) {
                         IconButton(onClick = { inventarioViewModel.onBusquedaChange("") }) {
                             Icon(Icons.Filled.Clear, contentDescription = "Limpiar")
                         }

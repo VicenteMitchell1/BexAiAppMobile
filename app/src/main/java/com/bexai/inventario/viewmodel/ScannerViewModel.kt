@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.bexai.inventario.data.local.AppDatabase
 import com.bexai.inventario.data.local.entity.ProductoEntity
+import com.bexai.inventario.data.repository.IInventarioRepository
 import com.bexai.inventario.data.repository.InventarioRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,15 +22,19 @@ data class ScannerUiState(
     val tiendaActivaId: Int = 0
 )
 
-class ScannerViewModel(application: Application) : AndroidViewModel(application) {
+class ScannerViewModel(
+    application: Application,
+    private val repository: IInventarioRepository
+) : AndroidViewModel(application) {
 
-    private val db = AppDatabase.getDatabase(application)
-    private val repository = InventarioRepository(db.productoDao(), db.tiendaDao())
+    constructor(application: Application) : this(
+        application,
+        AppDatabase.getDatabase(application).let { InventarioRepository(it.productoDao(), it.tiendaDao()) }
+    )
 
     private val _uiState = MutableStateFlow(ScannerUiState())
     val uiState: StateFlow<ScannerUiState> = _uiState.asStateFlow()
 
-    // Códigos de prueba para simulación en emulador (EAN-13 ficticios)
     val codigosDePrueba = listOf(
         "7801234567890" to "Parlante Bluetooth Pro",
         "7801234567891" to "Cargador USB-C Rápido",

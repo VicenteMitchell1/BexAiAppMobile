@@ -9,6 +9,8 @@ import com.bexai.inventario.data.local.entity.ProductoEntity
 import com.bexai.inventario.data.model.RolUsuario
 import com.bexai.inventario.data.model.SesionUsuario
 import com.bexai.inventario.data.remote.OperacionResultado
+import com.bexai.inventario.data.repository.IInventarioRepository
+import com.bexai.inventario.data.repository.IMovimientosRepository
 import com.bexai.inventario.data.repository.InventarioRepository
 import com.bexai.inventario.data.repository.MovimientosRepository
 import com.bexai.inventario.domain.validation.MovimientoValidator
@@ -42,11 +44,21 @@ data class MovimientoUiState(
     val movimientoPendienteEliminar: MovimientoEntity? = null
 )
 
-class MovimientoViewModel(application: Application) : AndroidViewModel(application) {
+class MovimientoViewModel(
+    application: Application,
+    private val invRepo: IInventarioRepository,
+    private val repository: IMovimientosRepository
+) : AndroidViewModel(application) {
 
-    private val db = AppDatabase.getDatabase(application)
-    private val invRepo = InventarioRepository(db.productoDao(), db.tiendaDao())
-    private val repository = MovimientosRepository(db.movimientoDao(), db.productoDao(), db.alertaDao())
+    constructor(application: Application) : this(
+        application = application,
+        invRepo = AppDatabase.getDatabase(application).let {
+            InventarioRepository(it.productoDao(), it.tiendaDao())
+        },
+        repository = AppDatabase.getDatabase(application).let {
+            MovimientosRepository(it.movimientoDao(), it.productoDao(), it.alertaDao())
+        }
+    )
 
     private val _uiState = MutableStateFlow(MovimientoUiState())
     val uiState: StateFlow<MovimientoUiState> = _uiState.asStateFlow()

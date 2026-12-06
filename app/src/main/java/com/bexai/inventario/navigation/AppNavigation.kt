@@ -17,7 +17,10 @@ import com.bexai.inventario.ui.screens.MapaTiendasScreen
 import com.bexai.inventario.ui.screens.PanelGerencialScreen
 import com.bexai.inventario.ui.screens.PanelOperativoScreen
 import com.bexai.inventario.ui.screens.PanelVentasScreen
+import com.bexai.inventario.ui.screens.PerfilUsuarioScreen
+import com.bexai.inventario.ui.screens.RecuperarPinScreen
 import com.bexai.inventario.ui.screens.RegistroMovimientoScreen
+import com.bexai.inventario.ui.screens.RegistroUsuarioScreen
 import com.bexai.inventario.ui.screens.SelectorTiendaScreen
 import com.bexai.inventario.ui.screens.SplashScreen
 
@@ -32,6 +35,15 @@ fun AppNavigation(navController: NavHostController) {
         }
         composable(route = Destinos.Login.ruta) {
             LoginScreen(navController)
+        }
+        composable(route = Destinos.RegistroUsuario.ruta) {
+            RegistroUsuarioScreen(navController)
+        }
+        composable(route = Destinos.RecuperarPin.ruta) {
+            RecuperarPinScreen(navController)
+        }
+        composable(route = Destinos.PerfilUsuario.ruta) {
+            PerfilUsuarioScreen(navController)
         }
         composable(route = Destinos.SelectorTienda.ruta) {
             SelectorTiendaScreen(navController)

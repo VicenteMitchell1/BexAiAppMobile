@@ -1,6 +1,5 @@
 package com.bexai.inventario.data.repository
 
-import android.util.Log
 import com.bexai.inventario.data.local.dao.AlertaDao
 import com.bexai.inventario.data.local.dao.MovimientoDao
 import com.bexai.inventario.data.local.dao.ProductoDao
@@ -8,12 +7,15 @@ import com.bexai.inventario.data.local.entity.AlertaEntity
 import com.bexai.inventario.data.local.entity.MovimientoEntity
 import com.bexai.inventario.data.local.entity.ProductoEntity
 import com.bexai.inventario.data.remote.BackendRealtimeHub
+import com.bexai.inventario.data.remote.BexAiApiService
 import com.bexai.inventario.data.remote.OperacionResultado
 import com.bexai.inventario.data.remote.RetrofitClient
 import com.bexai.inventario.data.remote.ServerConfig
+import com.bexai.inventario.data.remote.ServerConfigState
 import com.bexai.inventario.data.remote.dto.MovimientoRemoteDto
 import com.bexai.inventario.data.remote.dto.ObservacionesPatchDto
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import java.time.Instant
@@ -22,32 +24,37 @@ import java.time.format.DateTimeFormatter
 class MovimientosRepository(
     private val movimientoDao: MovimientoDao,
     private val productoDao: ProductoDao,
-    private val alertaDao: AlertaDao? = null
-) {
-    private fun api() = RetrofitClient.api
-    private fun usaRemoto(): Boolean = ServerConfig.state.value.usaBackendRemoto
+    private val alertaDao: AlertaDao? = null,
+    private val apiProvider: () -> BexAiApiService = { RetrofitClient.api },
+    private val syncCoordinator: suspend () -> Boolean = { BackendRealtimeHub.sincronizarAhora() },
+    private val serverStateFlow: StateFlow<ServerConfigState> = ServerConfig.state,
+    private val movimientosRemotosFlow: StateFlow<List<MovimientoEntity>> = BackendRealtimeHub.movimientosRemotos
+) : BaseRepository(
+    nombreModulo = "Movimientos",
+    usaRemotoProvider = { serverStateFlow.value.usaBackendRemoto }
+), IMovimientosRepository {
 
-    fun listarRecientes(): Flow<List<MovimientoEntity>> = combine(
-        ServerConfig.state,
-        BackendRealtimeHub.movimientosRemotos,
+    override fun listarRecientes(): Flow<List<MovimientoEntity>> = combine(
+        serverStateFlow,
+        movimientosRemotosFlow,
         movimientoDao.listarRecientes()
     ) { cfg, remotos, locales ->
         if (cfg.usaBackendRemoto) remotos else locales
     }
 
-    fun listarPorTienda(tiendaId: Int): Flow<List<MovimientoEntity>> =
+    override fun listarPorTienda(tiendaId: Int): Flow<List<MovimientoEntity>> =
         listarRecientes().map { lista ->
             if (tiendaId > 0) lista.filter { it.tiendaId == tiendaId } else lista
         }
 
-    fun listarTodos(): Flow<List<MovimientoEntity>> = listarRecientes()
+    override fun listarTodos(): Flow<List<MovimientoEntity>> = listarRecientes()
 
-    suspend fun registrarMovimiento(
+    override suspend fun registrarMovimiento(
         producto: ProductoEntity,
         tipoMovimiento: String,
         cantidad: Int,
         operadorId: String,
-        observaciones: String = ""
+        observaciones: String
     ): OperacionResultado<MovimientoEntity> {
         val nuevoStock = when (tipoMovimiento) {
             "ENTRADA" -> producto.stockActual + cantidad
@@ -71,80 +78,66 @@ class MovimientosRepository(
             observaciones = observaciones.trim()
         )
 
-        if (!usaRemoto()) {
-            return try {
+        if (!estaModoRemoto()) {
+            return ejecutarLlamadaLocal {
                 movimientoDao.insertarMovimiento(movimiento)
                 productoDao.actualizarProducto(producto.copy(stockActual = nuevoStock))
                 actualizarAlertaLocal(producto, nuevoStock, ahora)
-                OperacionResultado.Exito(movimiento, "Movimiento guardado localmente")
-            } catch (e: Exception) {
-                Log.e("MovimientosRepo", "Error local: ${e.message}")
-                OperacionResultado.Error("Error al guardar localmente: ${e.message}")
+                movimiento to "Movimiento guardado localmente"
             }
         }
 
-        return try {
-            val resp = api().registrarMovimiento(MovimientoRemoteDto.fromEntity(movimiento))
-            if (resp.isSuccessful && resp.body() != null) {
-                val guardado = resp.body()!!.toEntity()
-                BackendRealtimeHub.sincronizarAhora()
-                OperacionResultado.Exito(guardado, "Movimiento registrado y sincronizado")
-            } else {
-                OperacionResultado.Error(RetrofitClient.extraerMensajeError(resp))
+        return ejecutarLlamadaRemota(
+            servicioNombre = "movimientos-service",
+            llamada = { apiProvider().registrarMovimiento(MovimientoRemoteDto.fromEntity(movimiento)) },
+            onExito = { dto ->
+                syncCoordinator()
+                dto.toEntity() to "Movimiento registrado y sincronizado"
             }
-        } catch (e: Exception) {
-            Log.e("MovimientosRepo", "Error remoto: ${e.message}")
-            OperacionResultado.Error("Sin conexión con movimientos-service: ${e.message}")
-        }
+        )
     }
 
-    suspend fun actualizarObservaciones(
+    override suspend fun actualizarObservaciones(
         movimientoId: Int,
         observaciones: String
     ): OperacionResultado<MovimientoEntity> {
-        if (!usaRemoto()) {
-            return try {
+        if (!estaModoRemoto()) {
+            return ejecutarLlamadaLocal {
                 val actual = movimientoDao.obtenerPorId(movimientoId)
-                    ?: return OperacionResultado.Error("Movimiento no encontrado")
+                    ?: throw IllegalStateException("Movimiento no encontrado")
                 val actualizado = actual.copy(observaciones = observaciones.trim())
                 movimientoDao.actualizarMovimiento(actualizado)
-                OperacionResultado.Exito(actualizado, "Observaciones actualizadas localmente")
-            } catch (e: Exception) {
-                OperacionResultado.Error("Error local: ${e.message}")
+                actualizado to "Observaciones actualizadas localmente"
             }
         }
 
-        return try {
-            val resp = api().actualizarObservacionesMovimiento(
-                movimientoId,
-                ObservacionesPatchDto(observaciones.trim())
-            )
-            if (resp.isSuccessful && resp.body() != null) {
-                val actualizado = resp.body()!!.toEntity()
-                BackendRealtimeHub.sincronizarAhora()
-                OperacionResultado.Exito(actualizado, "Observaciones actualizadas en el servidor")
-            } else {
-                OperacionResultado.Error(RetrofitClient.extraerMensajeError(resp))
+        return ejecutarLlamadaRemota(
+            servicioNombre = "movimientos-service",
+            llamada = {
+                apiProvider().actualizarObservacionesMovimiento(
+                    movimientoId,
+                    ObservacionesPatchDto(observaciones.trim())
+                )
+            },
+            onExito = { dto ->
+                syncCoordinator()
+                dto.toEntity() to "Observaciones actualizadas en el servidor"
             }
-        } catch (e: Exception) {
-            OperacionResultado.Error("Sin conexión con movimientos-service: ${e.message}")
-        }
+        )
     }
 
-    suspend fun eliminarMovimiento(movimiento: MovimientoEntity): OperacionResultado<Unit> {
-        if (!usaRemoto()) {
-            return try {
+    override suspend fun eliminarMovimiento(movimiento: MovimientoEntity): OperacionResultado<Unit> {
+        if (!estaModoRemoto()) {
+            return ejecutarLlamadaLocal {
                 movimientoDao.eliminarMovimiento(movimiento)
-                OperacionResultado.Exito(Unit, "Movimiento eliminado localmente")
-            } catch (e: Exception) {
-                OperacionResultado.Error("Error local: ${e.message}")
+                Unit to "Movimiento eliminado localmente"
             }
         }
 
         return try {
-            val resp = api().eliminarMovimiento(movimiento.id)
+            val resp = apiProvider().eliminarMovimiento(movimiento.id)
             if (resp.isSuccessful) {
-                BackendRealtimeHub.sincronizarAhora()
+                syncCoordinator()
                 OperacionResultado.Exito(Unit, "Movimiento eliminado del servidor")
             } else {
                 OperacionResultado.Error(RetrofitClient.extraerMensajeError(resp))
