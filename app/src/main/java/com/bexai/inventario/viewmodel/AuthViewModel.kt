@@ -3,6 +3,8 @@ package com.bexai.inventario.viewmodel
 import androidx.lifecycle.ViewModel
 import com.bexai.inventario.data.model.RolUsuario
 import com.bexai.inventario.data.model.SesionUsuario
+import com.bexai.inventario.domain.validation.AuthValidator
+import com.bexai.inventario.navigation.Destinos
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,8 +31,7 @@ class AuthViewModel : ViewModel() {
     }
 
     fun onPinChange(nuevoPin: String) {
-        // Limitar a máximo 4 dígitos numéricos
-        if (nuevoPin.length <= 4 && nuevoPin.all { it.isDigit() }) {
+        if (AuthValidator.esPinValidoInput(nuevoPin)) {
             _uiState.update { it.copy(pin = nuevoPin, errorPin = null) }
         }
     }
@@ -38,7 +39,6 @@ class AuthViewModel : ViewModel() {
     fun onRolSeleccionado(rol: String) {
         val rolEnum = RolUsuario.desdeClave(rol)
         _uiState.update { estadoActual ->
-            // Si el campo ID está vacío o tiene un prefijo anterior, pre-sugerir el nuevo prefijo
             val nuevoId = if (estadoActual.operadorId.isBlank() ||
                 RolUsuario.entries.any { estadoActual.operadorId.equals(it.prefijoId, ignoreCase = true) }
             ) {
@@ -62,65 +62,34 @@ class AuthViewModel : ViewModel() {
         SesionUsuario.setTienda(tiendaId, tiendaNombre)
     }
 
-    /**
-     * Valida el acceso según el perfil de usuario (RBAC):
-     * 1. Rol seleccionado obligatorio.
-     * 2. Formato de identificador según prefijo reglamentario del perfil (OP-, BOD-, VEN-, GER-).
-     * 3. PIN de seguridad de 4 dígitos para perfiles con privilegios elevados (Bodega y Gerencia).
-     */
     fun validarLogin(): Boolean {
-        var valido = true
         val estado = _uiState.value
+        val resultado = AuthValidator.validarLogin(
+            rolSeleccionado = estado.rolSeleccionado,
+            operadorId = estado.operadorId,
+            pin = estado.pin
+        )
 
-        // 1. Validación de rol obligatorio
-        if (estado.rolSeleccionado.isBlank()) {
-            _uiState.update { it.copy(errorRol = "Seleccione un perfil de usuario para ingresar") }
-            return false
+        _uiState.update {
+            it.copy(
+                errorRol = resultado.errorRol,
+                errorOperadorId = resultado.errorOperadorId,
+                errorPin = resultado.errorPin
+            )
         }
 
-        val rol = RolUsuario.desdeClave(estado.rolSeleccionado)
-
-        // 2. Validación de formato de ID de operador por perfil
-        val idLimpio = estado.operadorId.trim().uppercase()
-        if (idLimpio.isBlank()) {
-            _uiState.update { it.copy(errorOperadorId = "El identificador no puede estar vacío") }
-            valido = false
-        } else if (!idLimpio.startsWith(rol.prefijoId)) {
-            _uiState.update {
-                it.copy(
-                    errorOperadorId = "Para el perfil ${rol.titulo}, el ID debe iniciar con '${rol.prefijoId}' (Ej: ${rol.prefijoId}01)"
-                )
-            }
-            valido = false
-        } else if (idLimpio.length < (rol.prefijoId.length + 2)) {
-            _uiState.update {
-                it.copy(
-                    errorOperadorId = "Identificador incompleto. Ingrese al menos 2 dígitos tras '${rol.prefijoId}'"
-                )
-            }
-            valido = false
+        if (resultado.esValido && resultado.rol != null) {
+            SesionUsuario.iniciarSesion(resultado.idNormalizado, resultado.rol)
+            return true
         }
+        return false
+    }
 
-        // 3. Validación de PIN para roles administrativos
-        if (rol.requierePin) {
-            if (estado.pin.isBlank()) {
-                _uiState.update {
-                    it.copy(errorPin = "El perfil ${rol.titulo} exige PIN de seguridad (4 dígitos)")
-                }
-                valido = false
-            } else if (estado.pin.length != 4 || !estado.pin.all { it.isDigit() }) {
-                _uiState.update {
-                    it.copy(errorPin = "El PIN debe tener exactamente 4 dígitos numéricos")
-                }
-                valido = false
-            }
+    fun destinoPostLogin(): String {
+        return when (_uiState.value.rolSeleccionado) {
+            "GERENTE" -> Destinos.PanelGerencial.ruta
+            "VENTAS" -> Destinos.PanelVentas.ruta
+            else -> Destinos.SelectorTienda.ruta
         }
-
-        // Si todas las validaciones son exitosas, inicializamos la sesión activa
-        if (valido) {
-            SesionUsuario.iniciarSesion(idLimpio, rol)
-        }
-
-        return valido
     }
 }

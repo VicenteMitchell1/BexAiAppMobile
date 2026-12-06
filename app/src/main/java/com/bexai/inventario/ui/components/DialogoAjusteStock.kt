@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.bexai.inventario.domain.validation.MovimientoValidator
 
 @Composable
 fun DialogoAjusteStock(
@@ -82,15 +83,12 @@ fun DialogoAjusteStock(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val cantidadInt = cantidad.toIntOrNull()
-                    if (cantidadInt == null || cantidadInt < 0) {
-                        errorCantidad = "Ingrese una cantidad válida (≥ 0)"
-                    } else if (cantidadInt > 5000) {
-                        errorCantidad = "La cantidad excede el límite permitido (máx. 5.000 un.)"
-                    } else if (observaciones.trim().length < 10) {
-                        errorObservaciones = "El ajuste exige justificar el motivo (mín. 10 caracteres)"
+                    val resultado = MovimientoValidator.validarAjusteDialogo(cantidad, observaciones)
+                    if (resultado.esValido && resultado.cantidadNumerica != null) {
+                        onConfirmar(resultado.cantidadNumerica, observaciones)
                     } else {
-                        onConfirmar(cantidadInt, observaciones)
+                        errorCantidad = resultado.errorCantidad
+                        errorObservaciones = resultado.errorObservaciones
                     }
                 }
             ) {

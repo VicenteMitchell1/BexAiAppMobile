@@ -8,6 +8,9 @@ import com.bexai.inventario.data.local.AppDatabase
 import com.bexai.inventario.data.local.entity.MovimientoEntity
 import com.bexai.inventario.data.local.entity.ProductoEntity
 import com.bexai.inventario.data.local.entity.TiendaEntity
+import com.bexai.inventario.data.remote.BackendRealtimeHub
+import com.bexai.inventario.data.remote.ServerConfig
+import com.bexai.inventario.data.remote.ServerConfigState
 import com.bexai.inventario.data.repository.InventarioRepository
 import com.bexai.inventario.data.repository.MovimientosRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,22 +28,21 @@ data class GerencialUiState(
     val esCargando: Boolean = false,
     val mensajeExito: String? = null,
     val mensajeError: String? = null,
-    val rutaArchivoExportado: String? = null,
-    val totalProductos: Int = 0,
-    val totalQuiebres: Int = 0,
-    val totalMovimientosHoy: Int = 0
+    val rutaArchivoExportado: String? = null
 )
 
 class GerencialViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getDatabase(application)
     private val invRepo = InventarioRepository(db.productoDao(), db.tiendaDao())
-    private val movRepo = MovimientosRepository(db.movimientoDao(), db.productoDao())
+    private val movRepo = MovimientosRepository(db.movimientoDao(), db.productoDao(), db.alertaDao())
 
     private val _uiState = MutableStateFlow(GerencialUiState())
     val uiState: StateFlow<GerencialUiState> = _uiState.asStateFlow()
 
-    val tiendas: StateFlow<List<TiendaEntity>> = invRepo.listarTiendasLocales()
+    val serverConfig: StateFlow<ServerConfigState> = ServerConfig.state
+
+    val tiendas: StateFlow<List<TiendaEntity>> = invRepo.listarTiendas()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val productosConQuiebre: StateFlow<List<ProductoEntity>> = invRepo.productosConQuiebre()
@@ -52,14 +54,24 @@ class GerencialViewModel(application: Application) : AndroidViewModel(applicatio
     val todosLosProductos: StateFlow<List<ProductoEntity>> = invRepo.listarTodosLosProductos()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    fun refrescarAhora() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(esCargando = true) }
+            val ok = BackendRealtimeHub.sincronizarAhora()
+            _uiState.update {
+                it.copy(
+                    esCargando = false,
+                    mensajeExito = if (ok) "Datos gerenciales actualizados" else null,
+                    mensajeError = if (!ok && ServerConfig.state.value.usaBackendRemoto) "No se pudo conectar al servidor" else null
+                )
+            }
+        }
+    }
+
     fun limpiarMensajes() {
         _uiState.update { it.copy(mensajeExito = null, mensajeError = null, rutaArchivoExportado = null) }
     }
 
-    /**
-     * Exporta un reporte CSV simulado con el inventario consolidado.
-     * Simulación local con datos 100% ficticios.
-     */
     fun exportarReporteCSV() {
         viewModelScope.launch {
             _uiState.update { it.copy(esCargando = true) }

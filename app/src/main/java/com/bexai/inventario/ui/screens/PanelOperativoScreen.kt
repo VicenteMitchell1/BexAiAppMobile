@@ -27,19 +27,34 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import com.bexai.inventario.data.remote.ServerConfig
 import com.bexai.inventario.navigation.Destinos
+import com.bexai.inventario.ui.components.EstadoServidorBanner
+import com.bexai.inventario.ui.components.ServerConfigDialog
 import com.bexai.inventario.ui.theme.AlertaQuiebre
 import com.bexai.inventario.ui.theme.StockEntrada
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PanelOperativoScreen(navController: NavController) {
+    val serverConfig by ServerConfig.state.collectAsStateWithLifecycle()
+    var mostrarConfigServidor by remember { mutableStateOf(false) }
+
+    if (mostrarConfigServidor) {
+        ServerConfigDialog(onDismiss = { mostrarConfigServidor = false })
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -68,6 +83,11 @@ fun PanelOperativoScreen(navController: NavController) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            EstadoServidorBanner(
+                config = serverConfig,
+                onClickConfigurar = { mostrarConfigServidor = true }
+            )
+
             Text(
                 text = "Seleccione una función operativa:",
                 style = MaterialTheme.typography.titleMedium,

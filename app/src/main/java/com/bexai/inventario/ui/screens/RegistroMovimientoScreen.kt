@@ -214,15 +214,14 @@ fun RegistroMovimientoScreen(
 
                     FilterChip(
                         selected = seleccionado,
-                        onClick = { movimientoViewModel.onTipoMovimientoChange(tipo) },
+                        onClick = { movimientoViewModel.onTipoMovimientoChange(tipo, rolActual) },
                         label = { Text(label, fontSize = 13.sp) },
                         modifier = Modifier.weight(1f)
                     )
                 }
             }
 
-            // Alerta visual de validación de perfil si se selecciona AJUSTE sin privilegios
-            if (state.tipoMovimiento == "AJUSTE" && !rolActual.puedeRealizarAjustes) {
+            if (state.mostrarAlertaSinPermisoAjuste) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),

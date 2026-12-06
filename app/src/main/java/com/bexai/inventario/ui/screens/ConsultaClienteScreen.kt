@@ -46,19 +46,10 @@ fun ConsultaClienteScreen(
     inventarioViewModel: InventarioViewModel = viewModel()
 ) {
     val uiState by inventarioViewModel.uiState.collectAsStateWithLifecycle()
-    val todosProductos by inventarioViewModel.todosLosProductos.collectAsStateWithLifecycle()
+    val resultados by inventarioViewModel.resultadosConsultaGlobal.collectAsStateWithLifecycle()
     val tiendas by inventarioViewModel.tiendas.collectAsStateWithLifecycle()
 
     val mapaTiendas = tiendas.associateBy { it.id }
-
-    val resultados = if (uiState.busqueda.isBlank()) emptyList() else {
-        todosProductos.filter { p ->
-            p.nombre.contains(uiState.busqueda, ignoreCase = true) ||
-            p.codigoInterno.contains(uiState.busqueda, ignoreCase = true) ||
-            p.codigoBarras.contains(uiState.busqueda, ignoreCase = true) ||
-            p.categoria.contains(uiState.busqueda, ignoreCase = true)
-        }
-    }
 
     Scaffold(
         topBar = {

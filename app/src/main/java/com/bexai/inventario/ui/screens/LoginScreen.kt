@@ -3,7 +3,6 @@ package com.bexai.inventario.ui.screens
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,12 +17,9 @@ import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Password
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Storefront
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -33,6 +29,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -45,8 +44,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.bexai.inventario.data.model.RolUsuario
-import com.bexai.inventario.navigation.Destinos
 import com.bexai.inventario.ui.components.BotonAccion
+import com.bexai.inventario.ui.components.EstadoServidorBanner
+import com.bexai.inventario.ui.components.ServerConfigDialog
 import com.bexai.inventario.viewmodel.AuthViewModel
 import com.bexai.inventario.viewmodel.InventarioViewModel
 
@@ -57,8 +57,14 @@ fun LoginScreen(
     inventarioViewModel: InventarioViewModel = viewModel()
 ) {
     val state by authViewModel.uiState.collectAsStateWithLifecycle()
+    val serverConfig by inventarioViewModel.serverConfig.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val rolSeleccionadoEnum = RolUsuario.desdeClave(state.rolSeleccionado)
+    var mostrarConfigServidor by remember { mutableStateOf(false) }
+
+    if (mostrarConfigServidor) {
+        ServerConfigDialog(onDismiss = { mostrarConfigServidor = false })
+    }
 
     Column(
         modifier = Modifier
@@ -86,9 +92,15 @@ fun LoginScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // Selección de Rol / Perfil de usuario
+        EstadoServidorBanner(
+            config = serverConfig,
+            onClickConfigurar = { mostrarConfigServidor = true }
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
         Text(
             text = "Seleccione su perfil de usuario:",
             style = MaterialTheme.typography.titleMedium,
@@ -134,7 +146,6 @@ fun LoginScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Identificador de Operador (según perfil)
         Text(
             text = "Identificación del Operador:",
             style = MaterialTheme.typography.titleMedium,
@@ -171,7 +182,6 @@ fun LoginScreen(
             singleLine = true
         )
 
-        // Campo de PIN de seguridad condicional si el rol lo requiere
         if (state.rolSeleccionado.isNotBlank() && rolSeleccionadoEnum.requierePin) {
             Spacer(modifier = Modifier.height(10.dp))
             OutlinedTextField(
@@ -201,11 +211,7 @@ fun LoginScreen(
             texto = "Ingresar al Sistema",
             onClick = {
                 if (authViewModel.validarLogin()) {
-                    when (state.rolSeleccionado) {
-                        "GERENTE" -> navController.navigate(Destinos.PanelGerencial.ruta)
-                        "VENTAS" -> navController.navigate(Destinos.PanelVentas.ruta)
-                        else -> navController.navigate(Destinos.SelectorTienda.ruta)
-                    }
+                    navController.navigate(authViewModel.destinoPostLogin())
                 }
             },
             icono = Icons.Filled.Lock
@@ -213,15 +219,14 @@ fun LoginScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Botón para inicializar la base de datos de prueba
         OutlinedButton(
             onClick = {
                 inventarioViewModel.cargarDatosDePrueba()
-                Toast.makeText(context, "Datos de prueba de BexAI inicializados", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Catálogo local offline (Room) inicializado", Toast.LENGTH_SHORT).show()
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Cargar Catálogo Inicial de Prueba")
+            Text("Cargar Catálogo Local de Prueba (Offline)")
         }
     }
 }

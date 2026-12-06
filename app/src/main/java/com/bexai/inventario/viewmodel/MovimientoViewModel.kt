@@ -8,7 +8,10 @@ import com.bexai.inventario.data.local.entity.MovimientoEntity
 import com.bexai.inventario.data.local.entity.ProductoEntity
 import com.bexai.inventario.data.model.RolUsuario
 import com.bexai.inventario.data.model.SesionUsuario
+import com.bexai.inventario.data.remote.OperacionResultado
+import com.bexai.inventario.data.repository.InventarioRepository
 import com.bexai.inventario.data.repository.MovimientosRepository
+import com.bexai.inventario.domain.validation.MovimientoValidator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -16,6 +19,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+data class MovimientoEditState(
+    val visible: Boolean = false,
+    val movimiento: MovimientoEntity? = null,
+    val observaciones: String = "",
+    val errorObservaciones: String? = null
+)
 
 data class MovimientoUiState(
     val tipoMovimiento: String = "ENTRADA",
@@ -26,13 +36,17 @@ data class MovimientoUiState(
     val esCargando: Boolean = false,
     val mensajeExito: String? = null,
     val mensajeError: String? = null,
-    val productoActual: ProductoEntity? = null
+    val productoActual: ProductoEntity? = null,
+    val mostrarAlertaSinPermisoAjuste: Boolean = false,
+    val editState: MovimientoEditState = MovimientoEditState(),
+    val movimientoPendienteEliminar: MovimientoEntity? = null
 )
 
 class MovimientoViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getDatabase(application)
-    private val repository = MovimientosRepository(db.movimientoDao(), db.productoDao())
+    private val invRepo = InventarioRepository(db.productoDao(), db.tiendaDao())
+    private val repository = MovimientosRepository(db.movimientoDao(), db.productoDao(), db.alertaDao())
 
     private val _uiState = MutableStateFlow(MovimientoUiState())
     val uiState: StateFlow<MovimientoUiState> = _uiState.asStateFlow()
@@ -46,18 +60,19 @@ class MovimientoViewModel(application: Application) : AndroidViewModel(applicati
 
     fun cargarProducto(productoId: Int) {
         viewModelScope.launch {
-            val producto = db.productoDao().obtenerPorId(productoId)
+            val producto = invRepo.obtenerProductoPorId(productoId)
             _uiState.update { it.copy(productoActual = producto) }
         }
     }
 
-    fun onTipoMovimientoChange(tipo: String) {
+    fun onTipoMovimientoChange(tipo: String, rol: RolUsuario = SesionUsuario.rolActual) {
         _uiState.update {
             it.copy(
                 tipoMovimiento = tipo,
                 errorCantidad = null,
                 errorObservaciones = null,
-                mensajeError = null
+                mensajeError = null,
+                mostrarAlertaSinPermisoAjuste = (tipo == "AJUSTE" && !rol.puedeRealizarAjustes)
             )
         }
     }
@@ -74,93 +89,146 @@ class MovimientoViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { it.copy(mensajeExito = null, mensajeError = null) }
     }
 
-    /**
-     * Registra un movimiento aplicando:
-     * 1. Validación de perfil/rol (RBAC): Sólo Bodega o Gerencia pueden realizar AJUSTE de stock.
-     * 2. Reglas de Negocio en Inventario:
-     *    - Cantidad válida (> 0) y límite de seguridad operacional (máx. 5.000 un.).
-     *    - Control de stock insuficiente en salidas.
-     *    - Justificación obligatoria (mín. 10 caracteres) en ajustes directos para auditoría.
-     */
     fun registrarMovimiento(
         operadorId: String = SesionUsuario.operadorId,
         rol: RolUsuario = SesionUsuario.rolActual
     ) {
         val estado = _uiState.value
-        val producto = estado.productoActual ?: run {
-            _uiState.update { it.copy(mensajeError = "No se ha cargado un producto") }
-            return
-        }
+        val validacion = MovimientoValidator.validarMovimiento(
+            producto = estado.productoActual,
+            tipoMovimiento = estado.tipoMovimiento,
+            cantidadTexto = estado.cantidad,
+            observaciones = estado.observaciones,
+            rol = rol
+        )
 
-        // VALIDACIÓN 1: Permisos según Perfil de Usuario (RBAC)
-        if (estado.tipoMovimiento == "AJUSTE" && !rol.puedeRealizarAjustes) {
+        if (!validacion.esValido) {
             _uiState.update {
                 it.copy(
-                    mensajeError = "Acceso denegado: El perfil '${rol.titulo}' no tiene privilegios para realizar Ajuste Directo de stock. Operación reservada para Jefe de Bodega o Gerencia."
+                    mensajeError = validacion.errorGeneral,
+                    errorCantidad = validacion.errorCantidad,
+                    errorObservaciones = validacion.errorObservaciones
                 )
             }
             return
         }
 
-        // VALIDACIÓN 2: Reglas de Negocio en Movimientos de Stock
-        val cantidadInt = estado.cantidad.toIntOrNull()
-        if (cantidadInt == null || cantidadInt <= 0) {
-            _uiState.update { it.copy(errorCantidad = "Ingrese una cantidad numérica mayor a 0") }
-            return
-        }
+        val producto = estado.productoActual!!
+        val cantidadInt = validacion.cantidadNumerica!!
 
-        // 2.1 Límite superior operacional para evitar errores de digitación
-        if (cantidadInt > 5000) {
-            _uiState.update {
-                it.copy(errorCantidad = "La cantidad excede el límite permitido por operación (máx. 5.000 unidades)")
+        viewModelScope.launch {
+            _uiState.update { it.copy(esCargando = true) }
+
+            when (val res = repository.registrarMovimiento(
+                producto = producto,
+                tipoMovimiento = estado.tipoMovimiento,
+                cantidad = cantidadInt,
+                operadorId = operadorId,
+                observaciones = estado.observaciones
+            )) {
+                is OperacionResultado.Exito -> {
+                    val productoActualizado = invRepo.obtenerProductoPorId(producto.id)
+                    _uiState.update {
+                        MovimientoUiState(
+                            productoActual = productoActualizado,
+                            mensajeExito = "${res.mensaje} ($operadorId • ${estado.tipoMovimiento})"
+                        )
+                    }
+                }
+                is OperacionResultado.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            esCargando = false,
+                            mensajeError = res.mensaje
+                        )
+                    }
+                }
             }
-            return
         }
+    }
 
-        // 2.2 Validación de stock disponible en salidas
-        if (estado.tipoMovimiento == "SALIDA" && cantidadInt > producto.stockActual) {
-            _uiState.update {
-                it.copy(errorCantidad = "Stock insuficiente en tienda. Disponible: ${producto.stockActual} unidades")
-            }
-            return
-        }
+    // ---------- Edición y Eliminación de Movimientos en Historial ----------
 
-        // 2.3 Justificación obligatoria para ajustes directos (auditoría trazable)
-        if (estado.tipoMovimiento == "AJUSTE" && estado.observaciones.trim().length < 10) {
-            _uiState.update {
-                it.copy(
-                    errorObservaciones = "Los ajustes directos exigen justificar el motivo (mínimo 10 caracteres)"
+    fun abrirEditarObservaciones(movimiento: MovimientoEntity) {
+        _uiState.update {
+            it.copy(
+                editState = MovimientoEditState(
+                    visible = true,
+                    movimiento = movimiento,
+                    observaciones = movimiento.observaciones
                 )
+            )
+        }
+    }
+
+    fun cerrarEditarObservaciones() {
+        _uiState.update { it.copy(editState = MovimientoEditState()) }
+    }
+
+    fun onEditObservacionesChange(texto: String) {
+        _uiState.update {
+            it.copy(
+                editState = it.editState.copy(observaciones = texto, errorObservaciones = null)
+            )
+        }
+    }
+
+    fun guardarObservacionesEditadas() {
+        val edit = _uiState.value.editState
+        val mov = edit.movimiento ?: return
+        val error = MovimientoValidator.validarObservacionesActualizacion(
+            tipoMovimiento = mov.tipoMovimiento,
+            observaciones = edit.observaciones
+        )
+        if (error != null) {
+            _uiState.update {
+                it.copy(editState = edit.copy(errorObservaciones = error))
             }
             return
         }
 
         viewModelScope.launch {
             _uiState.update { it.copy(esCargando = true) }
-
-            val exito = repository.registrarMovimiento(
-                producto = producto,
-                tipoMovimiento = estado.tipoMovimiento,
-                cantidad = cantidadInt,
-                operadorId = operadorId,
-                observaciones = estado.observaciones
-            )
-
-            if (exito) {
-                // Recargar el producto actualizado
-                val productoActualizado = db.productoDao().obtenerPorId(producto.id)
-                _uiState.update {
-                    MovimientoUiState(
-                        productoActual = productoActualizado,
-                        mensajeExito = "Movimiento registrado exitosamente por $operadorId (${estado.tipoMovimiento})"
-                    )
+            when (val res = repository.actualizarObservaciones(mov.id, edit.observaciones)) {
+                is OperacionResultado.Exito -> {
+                    _uiState.update {
+                        it.copy(
+                            esCargando = false,
+                            editState = MovimientoEditState(),
+                            mensajeExito = res.mensaje
+                        )
+                    }
                 }
-            } else {
-                _uiState.update {
-                    it.copy(
-                        esCargando = false,
-                        mensajeError = "Error al registrar el movimiento en base de datos"
-                    )
+                is OperacionResultado.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            esCargando = false,
+                            mensajeError = res.mensaje
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun solicitarEliminarMovimiento(movimiento: MovimientoEntity) {
+        _uiState.update { it.copy(movimientoPendienteEliminar = movimiento) }
+    }
+
+    fun cancelarEliminarMovimiento() {
+        _uiState.update { it.copy(movimientoPendienteEliminar = null) }
+    }
+
+    fun confirmarEliminarMovimiento() {
+        val mov = _uiState.value.movimientoPendienteEliminar ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(esCargando = true, movimientoPendienteEliminar = null) }
+            when (val res = repository.eliminarMovimiento(mov)) {
+                is OperacionResultado.Exito -> {
+                    _uiState.update { it.copy(esCargando = false, mensajeExito = res.mensaje) }
+                }
+                is OperacionResultado.Error -> {
+                    _uiState.update { it.copy(esCargando = false, mensajeError = res.mensaje) }
                 }
             }
         }

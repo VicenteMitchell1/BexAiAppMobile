@@ -9,11 +9,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,7 +35,9 @@ import com.bexai.inventario.ui.theme.StockEntrada
 fun FichaProducto(
     producto: ProductoEntity,
     modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    onEditar: (() -> Unit)? = null,
+    onEliminar: (() -> Unit)? = null
 ) {
     val esQuiebre = producto.stockActual <= producto.stockMinimo
     val cardColors = if (esQuiebre) {
@@ -52,14 +57,14 @@ fun FichaProducto(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = if (esQuiebre) Icons.Filled.Warning else Icons.Filled.Inventory2,
                 contentDescription = if (esQuiebre) "Quiebre de stock" else "Producto",
                 tint = if (esQuiebre) AlertaQuiebre else StockEntrada,
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(36.dp)
             )
 
             Spacer(modifier = Modifier.width(12.dp))
@@ -74,7 +79,7 @@ fun FichaProducto(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Código: ${producto.codigoInterno}",
+                    text = "Código: ${producto.codigoInterno} • $${String.format("%,.0f", producto.precio)}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -104,6 +109,31 @@ fun FichaProducto(
                         color = AlertaQuiebre,
                         fontWeight = FontWeight.Bold
                     )
+                }
+            }
+
+            if (onEditar != null || onEliminar != null) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    onEditar?.let {
+                        IconButton(onClick = it, modifier = Modifier.size(34.dp)) {
+                            Icon(
+                                imageVector = Icons.Filled.Edit,
+                                contentDescription = "Editar producto",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    onEliminar?.let {
+                        IconButton(onClick = it, modifier = Modifier.size(34.dp)) {
+                            Icon(
+                                imageVector = Icons.Filled.Delete,
+                                contentDescription = "Eliminar producto",
+                                tint = AlertaQuiebre,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
             }
         }

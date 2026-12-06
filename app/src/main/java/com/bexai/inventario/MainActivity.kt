@@ -9,12 +9,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.rememberNavController
+import com.bexai.inventario.data.remote.BackendRealtimeHub
+import com.bexai.inventario.data.remote.ServerConfig
 import com.bexai.inventario.navigation.AppNavigation
 import com.bexai.inventario.ui.theme.BexAITheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ServerConfig.init(applicationContext)
+        BackendRealtimeHub.iniciarPollingTiempoReal()
         enableEdgeToEdge()
         setContent {
             BexAITheme {

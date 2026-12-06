@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Store
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Warehouse
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -60,6 +61,9 @@ fun SelectorTiendaScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { inventarioViewModel.sincronizarTiendas() }) {
+                        Icon(Icons.Filled.Sync, contentDescription = "Sincronizar Tiendas")
+                    }
                     IconButton(onClick = { navController.navigate(Destinos.MapaTiendas.ruta) }) {
                         Icon(Icons.Filled.Map, contentDescription = "Ver Mapa")
                     }
